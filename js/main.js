@@ -43,8 +43,12 @@ function updateNav(){
   }
   for(const link of translations)link.hash=active.hash
 }
-addEventListener('scroll',updateNav,{passive:true})
-updateNav()
+const productPage=one('.sheet')
+if(productPage) nav[2].setAttribute('aria-current','page')
+else {
+  addEventListener('scroll',updateNav,{passive:true})
+  updateNav()
+}
 
 function gallery(root){
   const slides=all('.slide',root)
@@ -95,8 +99,7 @@ function gallery(root){
     }
   }
 }
-gallery(one('.hero'))
-gallery(one('#story'))
+if(!productPage){gallery(one('.hero'));gallery(one('#story'))}
 for(const dialog of all('dialog')){
   one('.close',dialog).onclick=()=>dialog.close()
   dialog.onclick=event=>{
@@ -108,6 +111,37 @@ for(const dialog of all('dialog')){
 
 const quote=one('#quote'), form=one('form'), statusText=one('[role=status]')
 const draft=one('#draft'), content=one('textarea',draft)
+const fields=form.elements
+const today=new Date()
+fields.arrival.min=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10)
+const tr=(id,english)=>en?english:id
+function productFields(){
+  const buds=fields.product.selectedIndex===0
+  one('#unit').textContent=buds?tr('Berat bersih (kg)','Net weight (kg)'):tr('Jumlah untaian','Number of garlands')
+  one('#format').textContent=buds?tr('Tangkai','Stem preference'):tr('Bentuk','Design')
+  fields.quantity.step=fields.quantity.min=buds?'0.01':'1'
+  const options=buds?[tr('Bertangkai (polos)','With stems'),tr('Tanpa tangkai (gundul)','Without stems')]:[tr('Lurus','Straight string'),tr('Lingkaran','Closed loop')]
+  fields.format.replaceChildren(...[tr('Belum ditentukan','Undecided'),...options].map(label=>new Option(label,label)))
+  fields.specs.placeholder=buds?tr('Ukuran kuncup, berat per kemasan, bandara','Bud size, net weight per pack, airport'):tr('Panjang per untaian, pola, tanggal acara','Length per garland, design, event date')
+  fields.quantity.value=''
+  fields.specs.value=''
+}
+fields.product.onchange=productFields
+productFields()
+one('#download').onclick=()=>{
+  const link=document.createElement('a')
+  link.download='Ekspor-Melati-RFQ.txt'
+  link.href=URL.createObjectURL(new Blob([content.value],{type:'text/plain;charset=utf-8'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+if(navigator.share){
+  one('#share').hidden=false
+  one('#share').onclick=async()=>{
+    try{await navigator.share({title:'Ekspor Melati',text:content.value})}
+    catch(error){if(error.name!=='AbortError')statusText.textContent=tr('Silakan salin draf.','Please copy the draft.')}
+  }
+}
 function edit(){
   statusText.textContent=''
   draft.hidden=true
@@ -116,7 +150,11 @@ function edit(){
 for(const button of all('[data-inquiry]')){
   button.onclick=()=>{
     edit()
-    form.elements.product.selectedIndex=Number(button.dataset.inquiry)||0
+    const selected=Number(button.dataset.inquiry||productPage?.dataset.product)
+    if(selected && selected!==fields.product.selectedIndex+1){
+      fields.product.selectedIndex=selected-1
+      productFields()
+    }
     quote.showModal()
   }
 }
@@ -134,8 +172,14 @@ one('#copy').onclick=async()=>{
 form.onsubmit=async event=>{
   event.preventDefault()
   const data=new FormData(form)
-  const {buyer,email,product,destination,specs}=Object.fromEntries(data)
-  const message=[en?'Hello Ekspor Melati, please quote for':'Halo Ekspor Melati, saya ingin meminta penawaran untuk',product,destination,specs,buyer,email].join('\n')
+  const lines=[tr('Permintaan harga grosir · Ekspor Melati','Wholesale inquiry · Ekspor Melati')]
+  for(const label of all('label',form)){
+    const control=one('input,select,textarea',label)
+    const value=control.value.trim()
+    if(value) lines.push(label.firstChild.textContent+' — '+value)
+  }
+  lines.push(tr('Mohon konfirmasi ketersediaan, minimum pesanan, biaya kemasan dan pengiriman, mata uang, serta masa berlaku harga.','Please confirm availability, minimum order, packing and freight charges, currency and quote validity.'))
+  const message=lines.join('\n')
   const {channel,target}=form.dataset
   const encoded=encodeURIComponent(message)
   if(channel==='whatsapp')location.href='https://wa.me/'+target+'?text='+encoded
@@ -147,7 +191,7 @@ form.onsubmit=async event=>{
     try{
       const result=await fetch('/',{method:'POST',body:new URLSearchParams(data)})
       if(!result.ok)throw Error()
-      form.reset()
+      form.reset(); productFields()
       form.hidden=true
       statusText.textContent=en?'Inquiry received. Thank you.':'Permintaan telah diterima. Terima kasih.'
     }catch{
