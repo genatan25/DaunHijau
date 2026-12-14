@@ -1,0 +1,93 @@
+<header class="site-header">
+  <div class="wrap bar">
+    {{logo}}
+    <button type="button" class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu navigasi">{{menu}}{{x}}</button>
+    <nav aria-label="Navigasi utama" id="nav">{{nav}}</nav>
+    {{navChat}}
+  </div>
+</header>
+<main id="konten">
+  <section id="hero">
+    <div class="hero-photo">
+      <picture>
+        <source media="(max-width:767.98px)" srcset="/assets/img/hero-mobile.webp">
+        <img src="/assets/img/hero.webp" width="1672" height="941" fetchpriority="high" alt="Monstera deliciosa dalam pot keramik krem di atas bangku kayu dekat jendela">
+      </picture>
+      <a class="hotspot" href="#monstera-deliciosa" data-product="0">
+        <span class="pin"></span>
+        <span class="tag">Monstera Deliciosa {{arrow-up-right}}</span>
+      </a>
+    </div>
+    <div class="wrap hero-inner">
+      <h1>
+        <span class="badge">{{leaf}} Toko Tanaman Hias Online</span>
+        <span class="block">Hadirkan</span>
+        <span class="block text-leaf-700">Kesegaran <span class="relative">Alam<svg aria-hidden="true" viewBox="0 0 166 18" class="swoop" fill="currentColor"><path d="M1 14Q76-9 163 9Q169 12 159 12Q91 5 5 17Q0 18 1 14Z"/></svg></span></span>
+        <span class="block">ke Rumah Anda</span>
+      </h1>
+      <p>Toko tanaman hias online dengan pilihan yang mudah dirawat. Kami kirim aman ke seluruh Jabodetabek. Gratis konsultasi perawatan.</p>
+      <div class="actions">{{heroChat}}<a href="#produk" class="btn btn-outline">Lihat Katalog {{arrow-right}}</a></div>
+    </div>
+    <svg class="branch" aria-hidden="true" viewBox="0 0 110 210" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M-8 203Q35 156 61 52M61 52Q58 19 97 1Q94 39 61 52ZM47 94Q44 62 12 39Q4 81 47 94ZM40 113Q61 76 105 81Q91 113 40 113ZM18 159Q21 120-11 91M18 159Q-6 149-11 119M9 177Q37 139 79 148Q58 181 9 177Z"/>
+    </svg>
+  </section>
+  <aside class="trust" aria-label="Layanan Daun Hijau"><ul class="wrap">{{trust}}</ul></aside>
+  <section id="keunggulan" class="band soft">
+    <div class="wrap">
+      <div class="eyebrow">Keunggulan Kami</div>
+      <h2>Kenapa Memilih Daun Hijau?</h2>
+      <p class="intro">Tanaman hias mudah dirawat, lengkap dengan panduan sejak hari pertama.</p>
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{{benefits}}</div>
+    </div>
+    <svg class="wave" aria-hidden="true" viewBox="0 0 1440 32" preserveAspectRatio="none"><path d="M0 18Q370 -14 750 15T1440 9V32H0Z" fill="white"/></svg>
+  </section>
+  <section id="produk" class="wrap band">
+    <div class="eyebrow">Katalog Tanaman</div>
+    <h2>Tanaman Hias Pilihan</h2>
+    <p class="intro">Pilih tanaman untuk ruangan Anda. Tanyakan harga dan stok terbaru melalui WhatsApp.</p>
+    <div class="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">{{cards}}</div>
+    <p class="mt-8 text-center text-sm">Foto ilustrasi. Bentuk dan ukuran tanaman dapat berbeda. Minta foto stok sebelum memesan.</p>
+  </section>
+  <section id="cara-pesan" class="soft band">
+    <div class="wrap">
+      <div class="eyebrow">Cara Pesan</div>
+      <h2>Pesan Mudah dalam 3 Langkah</h2>
+      <ol class="mt-12 grid gap-10 text-center md:grid-cols-3">{{steps}}</ol>
+    </div>
+  </section>
+  <section id="testimoni" class="band bg-sand-100 text-center">
+    <div class="wrap"><div class="eyebrow">Testimoni</div>
+      <h2 class="mb-6">{{reviewTitle}}</h2>
+      {{reviews}}
+    </div>
+  </section>
+  <section id="faq" class="band wrap">
+    <div class="eyebrow">FAQ</div>
+    <h2>Pertanyaan yang Sering Ditanyakan</h2>
+    <div class="mx-auto mt-10 max-w-3xl">{{questions}}</div>
+  </section>
+  <section id="kontak" class="wrap text-center">
+    <div class="cta">
+      {{sprout}}
+      <h2>Siap Membuat Ruangan Lebih Hijau?</h2>
+      <p>Konsultasi gratis untuk rumah Anda atau dekorasi tanaman untuk kafe dan kantor.</p>
+      {{endChat}}
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <div class="flex flex-wrap justify-between items-start gap-8 py-12">
+    <div>{{logo}}<p class="mt-3">{{map-pin}}{{location}}</p>{{hours}}</div>
+    <div class="footer-links">{{phone}}{{social}}<a href="#cara-pesan">Cara Pesan</a><a href="/kebijakan-privasi.html">Kebijakan Privasi</a></div>
+  </div>
+  <div class="copyright">© {{year}} Daun Hijau. Hak cipta dilindungi.</div>
+</footer>
+<div class="floats">
+  <a href="#top" class="up" hidden aria-label="Kembali ke atas">{{arrow-up}}</a>
+  {{floatChat}}
+</div>
+<dialog aria-labelledby="plant-title">
+  <button type="button" class="close" aria-label="Tutup detail tanaman">{{x}}</button>
+  <div class="detail"></div>
+</dialog>
