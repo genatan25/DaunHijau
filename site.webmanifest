@@ -1,13 +1,1 @@
-{
-  "name": "Daun Hijau — Toko Tanaman Hias Online",
-  "short_name": "Daun Hijau",
-  "lang": "id",
-  "start_url": "/DaunHijau/",
-  "display": "standalone",
-  "theme_color": "#15803d",
-  "background_color": "#ffffff",
-  "icons": [
-    {"src": "/DaunHijau/assets/icons/icon-192.png", "type":"image/png", "sizes":"192x192"},
-    {"src": "/DaunHijau/assets/icons/icon-512.png", "type":"image/png", "sizes":"512x512"}
-  ]
-}
+{"name":"Ekspor Melati","short_name":"Ekspor Melati","start_url":"/DaunHijau/","display":"standalone","theme_color":"#204932","background_color":"#fcfbf5","icons":[{"src":"/DaunHijau/assets/icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/DaunHijau/assets/icons/icon-512.png","sizes":"512x512","type":"image/png"}]}

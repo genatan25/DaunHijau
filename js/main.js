@@ -1,76 +1,162 @@
-const ga = document.currentScript.dataset.ga
-if (ga) {
-  window.dataLayer = window.dataLayer || []
-  window.gtag = function () { window.dataLayer.push(arguments) }
-  window.gtag('js', new Date())
-  window.gtag('config', ga)
-  const script = document.createElement('script')
-  script.async = true
-  script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ga
-  document.head.append(script)
+const one=(selector,root=document)=>root.querySelector(selector)
+const all=(selector,root=document)=>[...root.querySelectorAll(selector)]
+const en=document.documentElement.lang==='en'
+const menu=one('.menu')
+const language=one('.language button')
+const languages=one('#languages')
+const nav=all('nav a')
+const translations=all('#languages a')
+let currentLink
+
+function expand(button,open){
+  button.setAttribute('aria-expanded',String(open))
+  if(button===language) languages.hidden=!open
 }
-document.addEventListener('click', event => {
-  const link = event.target.closest('[data-wa]')
-  if (link) window.gtag?.('event', 'click_whatsapp', {cta_location:link.dataset.wa})
+document.addEventListener('click',event=>{
+  for(const button of [menu,language]){
+    const toggle=button.contains(event.target)
+    expand(button,toggle && button.getAttribute('aria-expanded')!=='true')
+    if(toggle && button===menu && button.getAttribute('aria-expanded')==='true')nav[0].focus()
+  }
 })
-
-const menu = document.querySelector('.menu')
-if (menu) {
-  document.documentElement.classList.add('js')
-  const header = menu.closest('header')
-  const toggle = open => menu.setAttribute('aria-expanded', String(open))
-  menu.addEventListener('click', () => toggle(menu.getAttribute('aria-expanded') !== 'true'))
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
-      toggle(false)
-      menu.focus()
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    for(const button of [menu,language]){
+      if(button.getAttribute('aria-expanded')==='true'){
+        expand(button,false)
+        button.focus()
+      }
     }
-  })
-  document.addEventListener('click', event => {
-    if (!menu.contains(event.target)) toggle(false)
-  })
-  document.addEventListener('focusin', event => {
-    if (!header.contains(event.target)) toggle(false)
-  })
-  matchMedia('(min-width: 1024px)').addEventListener('change', () => toggle(false))
+  }
+})
+document.addEventListener('focusin',event=>{
+  if(!event.target.closest('.language'))expand(language,false)
+  if(!event.target.closest('header'))expand(menu,false)
+})
+function updateNav(){
+  const active=nav.findLast(link=>one(link.hash).getBoundingClientRect().top<=innerHeight*.35)||nav[0]
+  if(currentLink===active)return
+  currentLink=active
+  for(const link of nav){
+    if(link===active)link.setAttribute('aria-current','location')
+    else link.removeAttribute('aria-current')
+  }
+  for(const link of translations)link.hash=active.hash
+}
+addEventListener('scroll',updateNav,{passive:true})
+updateNav()
 
-  const up = document.querySelector('.up')
-  const update = () => { up.hidden = window.scrollY < 550 }
-  window.addEventListener('pageshow', update)
-  document.addEventListener('scroll', update, {passive:true})
-  up.addEventListener('click', () => header.querySelector('a').focus({preventScroll:true}))
+function gallery(root){
+  const slides=all('.slide',root)
+  const pictures=all('.scene',root)
+  const [prev,next,toggle]=all('.controls button',root)
+  let index=0, timer
+  function show(n){
+    index=(n+slides.length)%slides.length
+    slides.forEach((slide,i)=>{
+      slide.hidden=i!==index
+      pictures[i].classList.toggle('active',i===index)
+      pictures[i].setAttribute('aria-hidden',String(i!==index))
+    })
+    one('.current',root).textContent=String(index+1).padStart(2,'0')
+    one('.track',root).style.setProperty('--progress',(index+1)/slides.length*100+'%')
+  }
+  function play(on){
+    if(!toggle)return
+    clearInterval(timer)
+    timer=on?setInterval(()=>show(index+1),6500):null
+    toggle.classList.toggle('paused',!on)
+    toggle.setAttribute('aria-label',on?toggle.dataset.pause:toggle.dataset.play)
+  }
+  function move(step){play(false);show(index+step)}
+  prev.onclick=()=>move(-1)
+  next.onclick=()=>move(1)
+  root.addEventListener('keydown',event=>{
+    if(event.key==='ArrowLeft')move(-1)
+    if(event.key==='ArrowRight')move(1)
+  })
+  let start
+  root.addEventListener('touchstart',event=>{start=event.touches[0]},{passive:true})
+  root.addEventListener('touchend',event=>{
+    if(!start)return
+    const end=event.changedTouches[0],dx=end.clientX-start.clientX
+    if(Math.abs(dx)>55 && Math.abs(dx)>2*Math.abs(start.clientY-end.clientY))move(dx<0?1:-1)
+  })
+  show(0)
+  if(toggle){
+    toggle.onclick=()=>play(!timer)
+    root.onclose=()=>play(false)
+    for(const button of all('[data-story]')){
+      button.onclick=()=>{
+        root.showModal()
+        show(0)
+        play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      }
+    }
+  }
+}
+gallery(one('.hero'))
+gallery(one('#story'))
+for(const dialog of all('dialog')){
+  one('.close',dialog).onclick=()=>dialog.close()
+  dialog.onclick=event=>{
+    if(event.target!==dialog)return
+    const rect=dialog.getBoundingClientRect()
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close()
+  }
+}
 
-  const dialog = document.querySelector('dialog')
-  if (dialog.showModal) {
-    const cards = document.querySelectorAll('.product')
-    document.documentElement.classList.add('has-dialog')
-    document.querySelectorAll('[data-product]').forEach(link => {
-      link.setAttribute('aria-haspopup','dialog')
-      link.addEventListener('click', event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        const card = cards[link.dataset.product]
-        const title = document.createElement('h2')
-        title.id = 'plant-title'
-        title.textContent = card.querySelector('h3').textContent.trim()
-        const care = document.createElement('h3')
-        care.textContent = 'Panduan perawatan'
-        const detail = document.createElement('div')
-        detail.append(title, card.querySelector('.description').cloneNode(true), care,
-          card.querySelector('.care p').cloneNode(true),card.querySelector('[data-wa]').cloneNode(true))
-        const order = detail.querySelector('[data-wa]')
-        order.classList.remove('btn-outline','small')
-        order.classList.add('primary')
-        const photo = card.querySelector('img').cloneNode(true)
-        photo.loading = 'eager'
-        dialog.querySelector('.detail').replaceChildren(photo,detail)
-        dialog.showModal()
-        dialog.scrollTop = 0
-      })
-    })
-    dialog.querySelector('.close').addEventListener('click', () => dialog.close())
-    dialog.addEventListener('click', event => {
-      if (event.target === dialog) dialog.close()
-    })
+const quote=one('#quote'), form=one('form'), statusText=one('[role=status]')
+const draft=one('#draft'), content=one('textarea',draft)
+function edit(){
+  statusText.textContent=''
+  draft.hidden=true
+  form.hidden=false
+}
+for(const button of all('[data-inquiry]')){
+  button.onclick=()=>{
+    edit()
+    form.elements.product.selectedIndex=Number(button.dataset.inquiry)||0
+    quote.showModal()
+  }
+}
+one('#edit').onclick=edit
+one('#copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(content.value)
+    statusText.textContent=en?'Draft copied.':'Draf disalin.'
+  }catch{
+    content.focus()
+    content.select()
+    statusText.textContent=en?'Copy the selected text.':'Salin teks yang disorot.'
+  }
+}
+form.onsubmit=async event=>{
+  event.preventDefault()
+  const data=new FormData(form)
+  const {buyer,email,product,destination,specs}=Object.fromEntries(data)
+  const message=[en?'Hello Ekspor Melati, please quote for':'Halo Ekspor Melati, saya ingin meminta penawaran untuk',product,destination,specs,buyer,email].join('\n')
+  const {channel,target}=form.dataset
+  const encoded=encodeURIComponent(message)
+  if(channel==='whatsapp')location.href='https://wa.me/'+target+'?text='+encoded
+  else if(channel==='email')location.href='mailto:'+target+'?subject=Ekspor%20Melati&body='+encoded
+  else if(channel==='netlify'){
+    const submit=one('button',form)
+    submit.disabled=true
+    statusText.textContent=en?'Sending…':'Mengirim…'
+    try{
+      const result=await fetch('/',{method:'POST',body:new URLSearchParams(data)})
+      if(!result.ok)throw Error()
+      form.reset()
+      form.hidden=true
+      statusText.textContent=en?'Inquiry received. Thank you.':'Permintaan telah diterima. Terima kasih.'
+    }catch{
+      statusText.textContent=en?'Could not send. Please try again.':'Gagal mengirim. Silakan coba lagi.'
+    }finally{submit.disabled=false}
+  }else{
+    content.value=message
+    form.hidden=true
+    draft.hidden=false
+    one('#copy').focus()
   }
 }
