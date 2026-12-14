@@ -1,0 +1,13 @@
+{
+  "name": "Daun Hijau — Toko Tanaman Hias Online",
+  "short_name": "Daun Hijau",
+  "lang": "id",
+  "start_url": "/DaunHijau/",
+  "display": "standalone",
+  "theme_color": "#15803d",
+  "background_color": "#ffffff",
+  "icons": [
+    {"src": "/DaunHijau/assets/icons/icon-192.png", "type":"image/png", "sizes":"192x192"},
+    {"src": "/DaunHijau/assets/icons/icon-512.png", "type":"image/png", "sizes":"512x512"}
+  ]
+}
