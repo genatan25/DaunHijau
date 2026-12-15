@@ -1,8 +1,12 @@
-;(() => {
+;(function mountBloom(){
   const root=document.querySelector('#bloom')
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   const small=matchMedia('(max-width:820px), (orientation:portrait)')
   const fine=matchMedia('(pointer:fine)')
+  const wide=matchMedia('(min-width:1280px)')
+  const phoneLandscape=matchMedia('(max-height:560px) and (pointer:coarse)')
+  const preferredTrack=()=>small.matches||phoneLandscape.matches?'m':wide.matches&&fine.matches?'hd':'d'
+  const track=preferredTrack()
   const connection=navigator.connection
   const limited=()=>motion.matches||connection?.saveData||/2g|3g/.test(connection?.effectiveType)
   if(!root||!window.IntersectionObserver)return
@@ -36,7 +40,11 @@
   let lastScene=-1,lastProgress=-1
   let width,height,travel,compact,desktop,ratio,entered=false,direction=1,lastRect
 
-  function stop(){
+  let resizeFrame=0
+  function stop(restarting=false){
+    if(signal.aborted)return
+    ready=false
+    cancelAnimationFrame(resizeFrame)
     controller.abort()
     approach.disconnect()
     visibility.disconnect()
@@ -46,8 +54,15 @@
     previews.length=0
     decoded.clear()
     frames.length=0
-    root.classList.remove('is-live','is-light')
-    document.querySelector('.depth-panel')?.classList.remove('enabled')
+    if(restarting)return
+    const {bottom,height}=root.getBoundingClientRect()
+    const before=scrollY
+    root.classList.remove('is-live','is-light','in-view')
+    if(bottom<=0){
+      const delta=root.getBoundingClientRect().height-height
+      // Account for any scroll anchoring already applied by the browser.
+      window.scrollBy({top:before+delta-scrollY,behavior:'instant'})
+    }
     for(const a of root.querySelectorAll('article a'))a.removeAttribute('tabindex')
   }
 
@@ -58,19 +73,18 @@
   }
 
   function buildQueue(variants,version){
-    const economy=small.matches?'m':'d'
-    // The lightweight tracks also provide fast seeking and network fallback.
-    const track=variants.hd?'hd':economy
+    const variant=variants[track]??variants.d
+    const dir=variants[track]?track:'d'
     const path=(dir,clip,index)=>dir+'/'+clip+'_'+String(index+1).padStart(3,'0')+'.webp?v='+version
-    for(const [clip,count] of Object.entries(variants[track].clips)){
+    for(const [clip,count] of Object.entries(variant.clips)){
       const start=frames.length
       ranges[clip]=[start,start+count-1]
       for(let i=0;i<count;i++){
-        const fallbackIndex=Math.round(i*(variants[economy].clips[clip]-1)/(count-1))
-        const url=path(track,clip,i)
-        const fallback=path(economy,clip,fallbackIndex)
-        frames.push({url,fallback,bounds:variants.hd?.bounds[clip][i]})
-        if((clip!=='a'&&i%6===0)||i===count-1)previews.push({index:start+i,url:fallback})
+        const fallbackIndex=Math.round(i*(variants.d.clips[clip]-1)/(count-1))
+        const url=path(dir,clip,i)
+        const fallback=path('d',clip,fallbackIndex)
+        frames.push({url,fallback,bounds:variant.bounds?.[clip][i]})
+        if(dir==='hd'&&((clip!=='a'&&i%6===0)||i===count-1))previews.push({index:start+i,url:fallback})
       }
     }
   }
@@ -83,9 +97,8 @@
       await download(frames[0])
       await decode(frames[0],0)
       if(signal.aborted)return
-      root.classList.add('is-live')
       ready=true
-      resize()
+      layout()
       pump()
     }catch{stop()}
   }
@@ -96,9 +109,10 @@
       frame.blob=await (await load(frame.url)).blob()
     }catch(error){
       if(signal.aborted||!frame.bounds)throw error
+      frame.url=frame.fallback
       frame.bounds=null
       frame.blob=await (await load(frame.fallback)).blob()
-    }
+    }finally{frame.loading=false}
   }
 
   async function decode(frame,index,preview=false){
@@ -123,26 +137,32 @@
       else decoded.set(index,entry)
       if(ready)request()
     }finally{
+      frame.blob=null
       decoding--
       frame.decoding=false
     }
   }
 
-  // Fetch further ahead than we decode. Retain only the compressed data
-  // outside the active window, and skip frames passed on a rapid swipe.
+  // Keep compressed frames only within the prefetch window.
   function pump(){
-    if(!ready||!near||signal.aborted||!entered||document.hidden)return
-    const ahead=compact?4:6
+    if(!ready||signal.aborted)return
+    const ahead=compact?3:6,behind=compact?2:4
+    const lookahead=compact?12:28
+    for(const [i,frame] of frames.entries()){
+      const delta=(i-current)*direction
+      if(delta < -behind||delta>lookahead)frame.blob=null
+    }
     for(const [i,entry] of decoded){
       const delta=(i-current)*direction
-      if(delta < -4||delta>ahead){
+      if(delta < -behind||delta>ahead){
         entry.bitmap.close?.()
         decoded.delete(i)
       }
     }
+    if(!near||!entered||document.hidden)return
     const schedule=(frame,i,mayDecode,preview=false)=>{
       if(!frame||frame.failed||frame.entry||frame.decoding||(!preview&&decoded.has(i)))return
-      if(!frame.loading&&fetching<6){
+      if(!frame.blob&&!frame.loading&&fetching<6){
         fetching++
         download(frame).catch(()=>{frame.failed=true}).finally(()=>{fetching--;pump()})
       }
@@ -152,7 +172,7 @@
     }
     // Prioritize the timed intro over previews for the later scenes.
     const playingIntro=intro<1&&current<ranges.a[1]
-    for(let n=0;n<=(playingIntro?24:ahead);n++){
+    for(let n=0;n<=(playingIntro?lookahead:ahead);n++){
       const i=current+n*direction
       schedule(frames[i],i,n<=ahead)
     }
@@ -162,11 +182,11 @@
         schedule(frame,frame.index,true,true)
       }
     }
-    for(let n=1;n<=28;n++){
+    for(let n=1;n<=lookahead;n++){
       const i=current+n*direction
       if(n>ahead)schedule(frames[i],i,false)
       const j=current-n*direction
-      if(n<=3)schedule(frames[j],j,true)
+      if(n<=behind)schedule(frames[j],j,true)
     }
   }
 
@@ -203,6 +223,10 @@
   }
 
   function resize(){
+    if(!resizeFrame)resizeFrame=requestAnimationFrame(layout)
+  }
+  function layout(){
+    resizeFrame=0
     if(!ready)return
     width=stage.clientWidth
     height=stage.clientHeight
@@ -212,13 +236,19 @@
     ratio=Math.min(3,Math.max(1.25,devicePixelRatio))
     const unit=compact?Math.min(width/640,(height-200)/620):Math.min(width/1440,height/900)
     root.style.setProperty('--u',Math.max(.15,unit)+'px')
-    canvas.width=canvas.height=Math.min(2160,Math.round(canvas.clientWidth*ratio))
-    ctx.imageSmoothingEnabled=true
-    ctx.imageSmoothingQuality='medium'
-    lastRect=null
-    pollen.width=desktop?width:0
-    pollen.height=desktop?height:0
-    if(desktop){
+    const size=Math.min(2160,Math.round(canvas.clientWidth*ratio))
+    if(canvas.width!==size||canvas.height!==size){
+      canvas.width=canvas.height=size
+      ctx.imageSmoothingEnabled=true
+      ctx.imageSmoothingQuality='medium'
+      lastRect=painted=null
+    }
+    const pw=desktop?Math.round(width*devicePixelRatio):0
+    const ph=desktop?Math.round(height*devicePixelRatio):0
+    if(pollen.width!==pw||pollen.height!==ph){
+      pollen.width=pw
+      pollen.height=ph
+      dust.scale(devicePixelRatio,devicePixelRatio)
       dust.fillStyle='#e5c579'
       for(const [x,y,r] of particles){
         dust.globalAlpha=.23*r
@@ -227,7 +257,6 @@
         dust.fill()
       }
     }
-    painted=null
     scroll()
     progress=target
     if(target>0)intro=1
@@ -307,49 +336,25 @@
     inside=entry.isIntersecting
     root.classList.toggle('in-view',inside)
     if(!inside){cancelAnimationFrame(raf);raf=0;previous=0}
-    else if(ready){scroll();request()}
+    else if(ready){
+      scroll()
+      if(Math.abs(progress-target)>.05)progress=target
+      request()
+    }
   })
   const approach=new IntersectionObserver(([entry])=>{
     near=entry.isIntersecting
     if(near){if(!started)start();else pump()}
   },{rootMargin:'100% 0px'})
   if(limited()||!ctx||!dust)return
-  const panel=document.querySelector('.depth-panel')
-  if(panel){
-    const slides=[...panel.children]
-    const options=[...document.querySelectorAll('details[name="occasion"]')]
-    function select(){
-      const index=Math.max(0,options.findIndex(item=>item.open))
-      for(const [i,slide] of slides.entries()){
-        if(slide.classList.contains('selected')&&i!==index){
-          panel.querySelector('.previous')?.classList.remove('previous')
-          slide.classList.add('previous')
-        }
-        slide.classList.toggle('selected',i===index)
-      }
-    }
-    const showPanel=new IntersectionObserver(([entry])=>{
-      if(!entry.isIntersecting||signal.aborted)return
-      showPanel.disconnect()
-      Promise.all(slides.map(slide=>{
-        const image=slide.querySelector('img')
-        image.loading='eager'
-        return image.decode()
-      })).then(()=>{
-        if(!signal.aborted){select();panel.classList.add('enabled')}
-      }).catch(()=>{}) // Keep the original occasion photography on load failure.
-    },{rootMargin:'300px'})
-    showPanel.observe(panel.parentElement)
-    for(const item of options)item.addEventListener('toggle',select,{signal})
-    panel.addEventListener('pointermove',e=>{
-      if(!desktop)return
-      const box=panel.getBoundingClientRect()
-      panel.style.setProperty('--dx',((e.clientX-box.left)/box.width-.5)*22+'px')
-      panel.style.setProperty('--dy',((e.clientY-box.top)/box.height-.5)*22+'px')
-    },{signal})
-    panel.addEventListener('pointerleave',()=>panel.removeAttribute('style'),{signal})
+  root.classList.add('is-live')
+  function changeTrack(){
+    if(preferredTrack()===track)return resize()
+    stop(true)
+    mountBloom()
   }
-  motion.addEventListener('change',stop,{signal})
+  for(const query of [small,fine,wide,phoneLandscape])query.addEventListener('change',changeTrack,{signal})
+  motion.addEventListener('change',()=>stop(),{signal})
   connection?.addEventListener?.('change',()=>{if(limited())stop()},{signal})
   window.addEventListener('resize',resize,{signal})
   window.addEventListener('scroll',scroll,{passive:true,signal})

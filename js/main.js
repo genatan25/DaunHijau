@@ -106,6 +106,7 @@ function setupQuote(quote){
   const today=new Date()
   fields.arrival.min=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10)
   const tr=(id,english)=>en?english:id
+  for(const select of all('select',form))dropdown(select)
   function productFields(){
     const buds=fields.product.selectedIndex===0
     one('#unit').textContent=buds?tr('Berat bersih (kg)','Net weight (kg)'):tr('Jumlah untaian','Number of garlands')
@@ -113,6 +114,7 @@ function setupQuote(quote){
     fields.quantity.step=fields.quantity.min=buds?'0.01':'1'
     const options=buds?[tr('Bertangkai (polos)','With stems'),tr('Tanpa tangkai (gundul)','Without stems')]:[tr('Lurus','Straight string'),tr('Lingkaran','Closed loop')]
     fields.format.replaceChildren(...[tr('Belum ditentukan','No preference'),...options].map(label=>new Option(label,label)))
+    fields.format.dispatchEvent(new Event('refresh'))
     fields.specs.placeholder=buds?tr('Ukuran kuncup, berat per kemasan, bandara','Bud size, net weight per pack, airport'):tr('Panjang per untaian, pola, tanggal acara','Length per garland, design, event date')
     fields.quantity.value=''
     fields.specs.value=''
@@ -122,7 +124,8 @@ function setupQuote(quote){
     productFields()
     for(const link of all('#languages a'))link.search=fields.product.selectedIndex===1?'?product=garlands':'?product=buds'
   }
-  fields.product.onchange=syncProduct
+  fields.product.addEventListener('change',syncProduct)
+  fields.product.dispatchEvent(new Event('refresh'))
   syncProduct()
   one('#download').onclick=()=>{
     const link=document.createElement('a')
@@ -166,10 +169,11 @@ function setupQuote(quote){
     }
     lines.push(tr('Mohon informasikan harga satuan, jumlah minimum, ketersediaan, biaya kemasan, ongkos kirim, dan masa berlaku penawaran.','Please confirm unit pricing, minimum quantity, availability, packing and shipping costs, and how long the quote is valid.'))
     const message=lines.join('\n')
-    const {channel,target}=form.dataset
+    const {channel,whatsapp,email}=form.dataset
+    const via=event.submitter?.value||(whatsapp?'whatsapp':'email')
     const encoded=encodeURIComponent(message)
-    if(channel==='whatsapp')location.href='https://wa.me/'+target+'?text='+encoded
-    else if(channel==='email')location.href='mailto:'+target+'?subject='+encodeURIComponent(brandName)+'&body='+encoded
+    if(channel==='direct'&&via==='whatsapp')window.open('https://wa.me/'+whatsapp+'?text='+encoded,'_blank','noopener')
+    else if(channel==='direct')location.href='mailto:'+email+'?subject='+encodeURIComponent(tr('Permintaan penawaran','Quote request')+' · '+brandName)+'&body='+encoded
     else if(channel==='netlify'){
       const submit=one('button',form)
       submit.disabled=true
@@ -177,7 +181,7 @@ function setupQuote(quote){
       try{
         const result=await fetch('/',{method:'POST',body:new URLSearchParams(data)})
         if(!result.ok)throw Error()
-        form.reset(); syncProduct()
+        form.reset(); fields.product.dispatchEvent(new Event('refresh')); syncProduct()
         form.hidden=true
         statusText.textContent=en?'Inquiry received. Thank you.':'Permintaan telah diterima. Terima kasih.'
       }catch{
@@ -191,3 +195,116 @@ function setupQuote(quote){
     }
   }
 }
+
+// Replace a native <select> with a styled listbox; the select stays as the form value.
+let dropdownCount=0
+function dropdown(select){
+  const id='list'+(++dropdownCount)
+  const box=document.createElement('div')
+  box.className='dropdown'
+  box.innerHTML=`<button type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"><span></span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><ul role="listbox" id="${id}" tabindex="-1" hidden></ul>`
+  const [button,list]=box.children, text=button.firstChild
+  select.before(box)
+  select.hidden=true
+  select.tabIndex=-1
+  let active=0
+  function render(){
+    text.textContent=select.selectedOptions[0]?.text||''
+    list.replaceChildren(...[...select.options].map((option,i)=>{
+      const item=document.createElement('li')
+      item.setAttribute('role','option')
+      item.id=id+'-'+i
+      item.textContent=option.text
+      item.setAttribute('aria-selected',String(option.selected))
+      item.onclick=()=>choose(i)
+      item.onmousemove=()=>highlight(i)
+      return item
+    }))
+  }
+  function highlight(i){
+    active=(i+select.options.length)%select.options.length
+    for(const [n,item] of [...list.children].entries())item.classList.toggle('active',n===active)
+    list.setAttribute('aria-activedescendant',id+'-'+active)
+    list.children[active]?.scrollIntoView({block:'nearest'})
+  }
+  function open(show){
+    list.hidden=!show
+    button.setAttribute('aria-expanded',String(show))
+    if(show){highlight(select.selectedIndex);list.focus()}
+  }
+  function choose(i){
+    open(false)
+    button.focus()
+    if(select.selectedIndex===i)return
+    select.selectedIndex=i
+    render()
+    select.dispatchEvent(new Event('change'))
+  }
+  button.onclick=event=>{event.preventDefault();open(list.hidden)}
+  button.onkeydown=event=>{
+    if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open(true)}
+  }
+  list.onkeydown=event=>{
+    const keys={ArrowDown:active+1,ArrowUp:active-1,Home:0,End:-1}
+    if(event.key in keys){event.preventDefault();highlight(keys[event.key])}
+    else if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(active)}
+    else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();open(false);button.focus()}
+    else if(event.key==='Tab')open(false)
+  }
+  document.addEventListener('click',event=>{if(!box.contains(event.target))open(false)})
+  select.addEventListener('refresh',render)
+  render()
+}
+
+;(() => {
+  const motion=matchMedia('(prefers-reduced-motion: reduce)')
+  const fine=matchMedia('(pointer:fine)')
+  const connection=navigator.connection
+  const limited=()=>motion.matches||connection?.saveData||/2g|3g/.test(connection?.effectiveType)
+  if(!window.IntersectionObserver||limited())return
+  const panel=document.querySelector('.depth-panel')
+  if(panel){
+    const controller=new AbortController()
+    const {signal}=controller
+    function disable(){
+      if(!limited())return
+      controller.abort()
+      showPanel.disconnect()
+      panel.classList.remove('enabled')
+    }
+    motion.addEventListener('change',disable,{signal})
+    connection?.addEventListener?.('change',disable,{signal})
+    const slides=[...panel.children]
+    const options=[...document.querySelectorAll('details[name="occasion"]')]
+    function select(){
+      const index=Math.max(0,options.findIndex(item=>item.open))
+      for(const [i,slide] of slides.entries()){
+        if(slide.classList.contains('selected')&&i!==index){
+          panel.querySelector('.previous')?.classList.remove('previous')
+          slide.classList.add('previous')
+        }
+        slide.classList.toggle('selected',i===index)
+      }
+    }
+    const showPanel=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting||signal.aborted)return
+      showPanel.disconnect()
+      Promise.all(slides.map(slide=>{
+        const image=slide.querySelector('img')
+        image.loading='eager'
+        return image.decode()
+      })).then(()=>{
+        if(!signal.aborted){select();panel.classList.add('enabled')}
+      }).catch(()=>{}) // Keep the original occasion photography on load failure.
+    },{rootMargin:'300px'})
+    showPanel.observe(panel.parentElement)
+    for(const item of options)item.addEventListener('toggle',select,{signal})
+    panel.addEventListener('pointermove',e=>{
+      if(!fine.matches)return
+      const box=panel.getBoundingClientRect()
+      panel.style.setProperty('--dx',((e.clientX-box.left)/box.width-.5)*22+'px')
+      panel.style.setProperty('--dy',((e.clientY-box.top)/box.height-.5)*22+'px')
+    },{signal})
+    panel.addEventListener('pointerleave',()=>panel.removeAttribute('style'),{signal})
+  }
+})()
