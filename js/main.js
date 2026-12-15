@@ -96,8 +96,6 @@ for(const dialog of all('dialog')){
   }
 }
 
-const quote=one('#quote')
-if(quote)setupQuote(quote)
 
 function setupQuote(quote){
   const form=one('form',quote), statusText=one('[role=status]',quote)
@@ -172,8 +170,13 @@ function setupQuote(quote){
     const {channel,whatsapp,email}=form.dataset
     const via=event.submitter?.value||(whatsapp?'whatsapp':'email')
     const encoded=encodeURIComponent(message)
-    if(channel==='direct'&&via==='whatsapp')window.open('https://wa.me/'+whatsapp+'?text='+encoded,'_blank','noopener')
-    else if(channel==='direct')location.href='mailto:'+email+'?subject='+encodeURIComponent(tr('Permintaan penawaran','Quote request')+' · '+brandName)+'&body='+encoded
+    if(channel==='direct'&&via==='whatsapp'&&whatsapp){
+      openLink('https://wa.me/'+whatsapp+'?text='+encoded,true)
+      statusText.textContent=tr('WhatsApp dibuka di tab baru. Tinjau lalu kirim pesannya.','WhatsApp opened in a new tab. Review and send the message there.')
+    }else if(channel==='direct'&&email){
+      openLink('mailto:'+email+'?subject='+encodeURIComponent(tr('Permintaan penawaran','Quote request')+' · '+brandName)+'&body='+encoded)
+      statusText.textContent=tr('Aplikasi email dibuka. Jika tidak muncul, kirim ke '+email+'.','Your email app is opening. If nothing happens, write to '+email+'.')
+    }
     else if(channel==='netlify'){
       const submit=one('button',form)
       submit.disabled=true
@@ -196,6 +199,17 @@ function setupQuote(quote){
   }
 }
 
+// Open WhatsApp or email through a real link click: in-app browsers and popup blockers allow it more often than window.open.
+function openLink(url,newTab){
+  const link=document.createElement('a')
+  link.href=url
+  if(newTab){link.target='_blank';link.rel='noopener'}
+  link.hidden=true
+  document.body.append(link)
+  link.click()
+  link.remove()
+}
+
 // Replace a native <select> with a styled listbox; the select stays as the form value.
 let dropdownCount=0
 function dropdown(select){
@@ -205,6 +219,8 @@ function dropdown(select){
   box.innerHTML=`<button type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"><span></span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><ul role="listbox" id="${id}" tabindex="-1" hidden></ul>`
   const [button,list]=box.children, text=button.firstChild
   select.before(box)
+  // The dropdown sits inside a <label>: without this, a click on an option is forwarded to the button and reopens the list.
+  list.addEventListener('click',event=>event.preventDefault())
   select.hidden=true
   select.tabIndex=-1
   let active=0
@@ -255,6 +271,9 @@ function dropdown(select){
   select.addEventListener('refresh',render)
   render()
 }
+// Start the quote form only after every helper above is defined.
+const quote=one('#quote')
+if(quote)setupQuote(quote)
 
 ;(() => {
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
